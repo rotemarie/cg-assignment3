@@ -60,6 +60,27 @@ void Mesh::Unbind() const
     m_IB->Unbind();
 }
 
+void Mesh::Draw() const
+{
+    Bind();
+
+    // The filled triangles are pushed a bit backward in the Depth Buffer, so a wireframe can be drawn in front of them
+    GLCall(glEnable(GL_POLYGON_OFFSET_FILL));
+    GLCall(glPolygonOffset(1.0f, 1.0f));
+    GLCall(glDrawElements(GL_TRIANGLES, GetCount(), GL_UNSIGNED_INT, nullptr));
+    GLCall(glDisable(GL_POLYGON_OFFSET_FILL));
+}
+
+void Mesh::DrawWireframe() const
+{
+    Bind();
+
+    // Draw the same triangles as lines instead of filled triangles
+    GLCall(glPolygonMode(GL_FRONT_AND_BACK, GL_LINE));
+    GLCall(glDrawElements(GL_TRIANGLES, GetCount(), GL_UNSIGNED_INT, nullptr));
+    GLCall(glPolygonMode(GL_FRONT_AND_BACK, GL_FILL));
+}
+
 // Minimal loader for ASCII .ply files:
 // - Vertices: "x y z" positions and (optional) "red green blue" colors
 // - Faces: lists of vertex indices, faces with more than 3 vertices are split into triangles

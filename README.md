@@ -240,11 +240,13 @@ The OpenGL Engine can load shapes from mesh files using the `Mesh` class (see [M
 Each loaded mesh provides:
 
 - `GetName()` - The file name without the extension (for example: `handL` for the file `handL.ply`).
-- `Bind()` and `GetCount()` - Used to draw the mesh, the same way the default shape is drawn:
+- `Draw()` - Draws the mesh with the current shader parameters (set `u_MVP` and `u_Color` before calling it):
   ```
-  mesh->Bind();
-  GLCall(glDrawElements(GL_TRIANGLES, mesh->GetCount(), GL_UNSIGNED_INT, nullptr));
+  shader.SetUniformMat4f("u_MVP", mvp);
+  shader.SetUniform4f("u_Color", color);
+  mesh->Draw();
   ```
+- `DrawWireframe()` - Draws only the edges of the mesh's triangles. Call it right after `Draw()` with `u_Color` set to black, so the wireframe always stays on its mesh.
 - `GetVertices()` and `GetIndices()` - The loaded data. Every vertex has 8 values: position (x, y, z), color (red, green, blue) and texture coordinates (always 0).
 
 A single mesh file can be loaded as well:

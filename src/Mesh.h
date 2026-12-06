@@ -31,6 +31,14 @@ class Mesh
         void Bind() const;
         void Unbind() const;
 
+        // Draw the mesh as filled triangles. Set the shader uniforms (u_MVP, u_Color, ...) before calling
+        void Draw() const;
+
+        // Draw only the edges of the mesh's triangles (wireframe), to make its shape visible.
+        // Call it right after Draw() with the same u_MVP, so the wireframe always stays on its mesh.
+        // The lines get u_Color multiplied by the mesh colors, so set u_Color to black before calling
+        void DrawWireframe() const;
+
         // Number of indices to pass to glDrawElements
         inline unsigned int GetCount() const { return (unsigned int) m_Indices.size(); }
 

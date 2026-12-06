@@ -183,34 +183,21 @@ int main(int argc, char* argv[])
                 glm::mat4 meshesModel = trans * rot * meshesScl;
                 shader.SetUniformMat4f("u_MVP", proj * view * meshesModel);
 
-                /* Push the filled triangles a bit backward in the Depth Buffer, so the wireframe is drawn in front of them */
-                GLCall(glEnable(GL_POLYGON_OFFSET_FILL));
-                GLCall(glPolygonOffset(1.0f, 1.0f));
+                /* The wireframe color (u_Color is multiplied by the mesh colors, so black is the only color that fits all the meshes) */
+                glm::vec4 wireframeColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
 
                 for (const std::unique_ptr<Mesh>& mesh : meshes)
                 {
-                    mesh->Bind();
-                    GLCall(glDrawElements(GL_TRIANGLES, mesh->GetCount(), GL_UNSIGNED_INT, nullptr));
-                }
+                    /* Draw the mesh with its own colors */
+                    shader.SetUniform4f("u_Color", color);
+                    mesh->Draw();
 
-                GLCall(glDisable(GL_POLYGON_OFFSET_FILL));
-
-                if (meshesWireframe)
-                {
-                    /* Draw the meshes again as lines instead of filled triangles, colored in black
-                       (u_Color is multiplied by the mesh colors, so black is the only color that fits all the meshes) */
-                    glm::vec4 wireframeColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
-                    shader.SetUniform4f("u_Color", wireframeColor);
-                    GLCall(glPolygonMode(GL_FRONT_AND_BACK, GL_LINE));
-
-                    for (const std::unique_ptr<Mesh>& mesh : meshes)
+                    /* Draw the wireframe of the mesh on top of it (uses the same u_MVP, so it stays on the mesh) */
+                    if (meshesWireframe)
                     {
-                        mesh->Bind();
-                        GLCall(glDrawElements(GL_TRIANGLES, mesh->GetCount(), GL_UNSIGNED_INT, nullptr));
+                        shader.SetUniform4f("u_Color", wireframeColor);
+                        mesh->DrawWireframe();
                     }
-
-                    /* Back to filled triangles */
-                    GLCall(glPolygonMode(GL_FRONT_AND_BACK, GL_FILL));
                 }
             }
 
