@@ -1,6 +1,7 @@
 #include <AL.h>
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <iostream>
 
@@ -142,6 +143,44 @@ void AL::UpdateModelMatrices()
     for (const std::unique_ptr<BodyPart>& part : m_Parts)
     {
         part->UpdateGlobalModel();
+    }
+}
+
+void AL::RotateJoint(BodyPart& joint, const glm::vec3& axis, float angleDegrees, bool worldAxes)
+{
+    glm::mat4 step = glm::rotate(glm::mat4(1.0f), glm::radians(angleDegrees), axis);
+    glm::mat4 rotation = joint.GetLocalRotation();
+
+    if (worldAxes)
+    {
+        // Several keys can be handled between two frames, so make sure that the parent's matrix is up to date
+        UpdateModelMatrices();
+
+        // The rotation part of the parent's global matrix (its translation is dropped)
+        glm::mat4 parentRotation = glm::mat4(1.0f);
+        if (joint.GetParent())
+        {
+            parentRotation = glm::mat4(glm::mat3(joint.GetParent()->GetGlobalModel()));
+        }
+
+        // Change of coordinate systems: express the world axis in the parent's coordinates.
+        // The inverse of a rotation matrix is its transpose
+        rotation = glm::transpose(parentRotation) * step * parentRotation * rotation;
+    }
+    else
+    {
+        rotation = rotation * step;
+    }
+
+    // Float errors add up over many steps, so normalize to keep it a pure rotation (without scale or shear)
+    joint.SetLocalRotation(glm::mat4_cast(glm::normalize(glm::quat_cast(rotation))));
+}
+
+void AL::ResetJoints()
+{
+    for (const std::unique_ptr<BodyPart>& part : m_Parts)
+    {
+        part->SetLocalRotation(glm::mat4(1.0f));
     }
 }
 

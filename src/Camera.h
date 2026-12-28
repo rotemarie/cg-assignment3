@@ -58,7 +58,7 @@ class Camera
         // Place the camera (it keeps looking in the same direction) and update the View matrix
         void SetPosition(const glm::vec3& position);
 
-        // Handle camera inputs
+        // Handle inputs. The callbacks use a Scene, that main.cpp sets as the Window User Pointer
         void EnableInputs(GLFWwindow* window);
 
         inline glm::mat4 GetViewMatrix() const { return m_View; }

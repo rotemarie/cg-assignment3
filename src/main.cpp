@@ -8,6 +8,7 @@
 #include <Texture.h>
 #include <Camera.h>
 #include <AL.h>
+#include <Scene.h>
 
 #include <iostream>
 #include <string>
@@ -100,6 +101,10 @@ int main(int argc, char* argv[])
         camera.SetPosition(cameraPosition);
         camera.SetPerspective(FOVdegree, nearPlane, farPlane);
         camera.EnableInputs(window);
+
+        /* Give the input callbacks access to the camera, AL and the current selection */
+        Scene scene(camera, al, cameraPosition);
+        glfwSetWindowUserPointer(window, &scene);
 
         /* Loop until the user closes the window */
         while (!glfwWindowShouldClose(window))

@@ -55,6 +55,14 @@ class AL
         // Compute the Model matrices of all the parts, from the root down
         void UpdateModelMatrices();
 
+        // Rotate a joint by a step around the X, Y or Z axis (unit vector). The step is added to its current rotation.
+        // worldAxes = false: around the joint's current axes (after its own and its parents' rotations)
+        // worldAxes = true: around the global axes, through the joint pivot
+        void RotateJoint(BodyPart& joint, const glm::vec3& axis, float angleDegrees, bool worldAxes);
+
+        // Cancel all the joint rotations
+        void ResetJoints();
+
         // Draw all the parts, each one with its own Model matrix (call UpdateModelMatrices() before)
         void Draw(Shader& shader, const glm::mat4& viewProjection, bool wireframe) const;
 
