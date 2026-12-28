@@ -56,23 +56,62 @@ void Camera::Reset(const glm::vec3& position)
     SetPosition(position);
 }
 
-void Camera::RotateScene(float deltaX, float deltaY)
+void Camera::SetSize(int width, int height)
+{
+    m_Width = width;
+    m_Height = height;
+    SetPerspective(m_FOVdegree, m_Near, m_Far);
+}
+
+float Camera::DepthToDistance(float depth) const
+{
+    // The inverse of what the perspective projection does to z: depth 0 is the near plane and depth 1 is the far plane
+    return m_Near * m_Far / (m_Far - depth * (m_Far - m_Near));
+}
+
+float Camera::GetUnitsPerPixel(float distance) const
+{
+    // The window height covers 2 * distance * tan(FOV / 2) units
+    return 2.0f * distance * std::tan(glm::radians(m_FOVdegree) / 2.0f) / (float) m_Height;
+}
+
+glm::vec3 Camera::GetMouseTranslation(float deltaX, float deltaY, float distance) const
+{
+    // Move parallel to the screen (the mouse Y axis points down), and convert from camera space to world space.
+    // The View matrix only rotates and translates, so the inverse of its rotation is the transpose
+    float unitsPerPixel = GetUnitsPerPixel(distance);
+    return glm::transpose(glm::mat3(m_View)) * glm::vec3(deltaX * unitsPerPixel, -deltaY * unitsPerPixel, 0.0f);
+}
+
+// Rotation by the mouse in camera space: left-right around Y, up-down around X
+static glm::mat4 MouseRotation(float deltaX, float deltaY)
 {
     glm::mat4 rotationY = glm::rotate(glm::mat4(1.0f), glm::radians(deltaX * rotationSpeed), glm::vec3(0.0f, 1.0f, 0.0f));
     glm::mat4 rotationX = glm::rotate(glm::mat4(1.0f), glm::radians(deltaY * rotationSpeed), glm::vec3(1.0f, 0.0f, 0.0f));
 
+    return rotationX * rotationY;
+}
+
+glm::mat4 Camera::GetMouseRotation(float deltaX, float deltaY) const
+{
+    // Change of coordinate systems: the rotation around the camera's axes, expressed in world space
+    glm::mat4 viewRotation = glm::mat4(glm::mat3(m_View));
+    return glm::transpose(viewRotation) * MouseRotation(deltaX, deltaY) * viewRotation;
+}
+
+void Camera::RotateScene(float deltaX, float deltaY)
+{
     // The new step is multiplied on the left, so it is around the global axes and not around the axes that were already rotated.
     // Float errors add up over many steps, so normalize to keep it a pure rotation
-    glm::mat4 rotation = rotationX * rotationY * m_SceneRotation;
+    glm::mat4 rotation = MouseRotation(deltaX, deltaY) * m_SceneRotation;
     m_SceneRotation = glm::mat4_cast(glm::normalize(glm::quat_cast(rotation)));
     UpdateView();
 }
 
 void Camera::Pan(float deltaX, float deltaY)
 {
-    // Size of one pixel in world units, at the distance of the scene's center (the plane z = 0):
-    // the window height covers 2 * distance * tan(FOV / 2) units
-    float unitsPerPixel = 2.0f * m_Position.z * std::tan(glm::radians(m_FOVdegree) / 2.0f) / (float) m_Height;
+    // At the distance of the scene's center (the plane z = 0)
+    float unitsPerPixel = GetUnitsPerPixel(m_Position.z);
 
     // The camera moves opposite to the mouse, so the scene follows the mouse (the mouse Y axis points down)
     m_Position.x -= deltaX * unitsPerPixel;
@@ -162,6 +201,14 @@ void KeyCallback(GLFWwindow* window, int key, int scanCode, int action, int mods
                 scene->worldAxes = !scene->worldAxes;
                 std::cout << "Rotation axes: " << (scene->worldAxes ? "world" : "local") << std::endl;
                 break;
+            case GLFW_KEY_P:
+                scene->pickingMode = !scene->pickingMode;
+                if (!scene->pickingMode)
+                {
+                    scene->ResetPicking();
+                }
+                std::cout << "Picking mode: " << (scene->pickingMode ? "on" : "off") << std::endl;
+                break;
             case GLFW_KEY_R:
                 scene->Reset();
                 std::cout << "Reset" << std::endl;
@@ -169,6 +216,37 @@ void KeyCallback(GLFWwindow* window, int key, int scanCode, int action, int mods
             default: break;
         }
     }
+}
+
+// Find the part under the mouse: draw all the parts with their ID colors to the back buffer (which isn't shown,
+// the next frame draws over it) and read the color and the depth of the pixel under the mouse
+static void PickPart(GLFWwindow* window, Scene& scene, double mouseX, double mouseY)
+{
+    scene.pickedPart = nullptr;
+
+    // On some screens (e.g. Retina) the framebuffer has more pixels than the window, and the mouse is given in window units
+    int windowWidth, windowHeight, bufferWidth, bufferHeight;
+    glfwGetWindowSize(window, &windowWidth, &windowHeight);
+    glfwGetFramebufferSize(window, &bufferWidth, &bufferHeight);
+    if (mouseX < 0.0 || mouseY < 0.0 || mouseX >= windowWidth || mouseY >= windowHeight)
+    {
+        return;
+    }
+    int pixelX = (int) (mouseX * bufferWidth / windowWidth);
+    int pixelY = bufferHeight - 1 - (int) (mouseY * bufferHeight / windowHeight);  // OpenGL counts the rows from the bottom
+
+    // Black isn't the ID of any part
+    GLCall(glClearColor(0.0f, 0.0f, 0.0f, 1.0f));
+    GLCall(glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
+    scene.shader.Bind();
+    scene.al.DrawIDs(scene.shader, scene.camera.GetProjectionMatrix() * scene.camera.GetViewMatrix());
+
+    unsigned char color[4] = { 0, 0, 0, 0 };
+    GLCall(glReadPixels(pixelX, pixelY, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, color));
+    GLCall(glReadPixels(pixelX, pixelY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &scene.pickedDepth));
+
+    scene.pickedPart = scene.al.FindPartByID(color);
+    std::cout << "Picked: " << (scene.pickedPart ? scene.pickedPart->GetName() : "background") << std::endl;
 }
 
 void MouseButtonCallback(GLFWwindow* window, int button, int action, int mods)
@@ -183,6 +261,19 @@ void MouseButtonCallback(GLFWwindow* window, int button, int action, int mods)
     if (action == GLFW_PRESS)
     {
         glfwGetCursorPos(window, &scene->camera.m_OldMouseX, &scene->camera.m_OldMouseY);
+    }
+
+    bool leftHeld = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+    bool rightHeld = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
+
+    if (!leftHeld && !rightHeld)
+    {
+        scene->pickedPart = nullptr;
+    }
+    else if (scene->pickingMode && action == GLFW_PRESS && leftHeld != rightHeld)
+    {
+        // Pressing a second button during a movement keeps the same part
+        PickPart(window, *scene, scene->camera.m_OldMouseX, scene->camera.m_OldMouseY);
     }
 }
 
@@ -203,11 +294,26 @@ void CursorPosCallback(GLFWwindow* window, double currMouseX, double currMouseY)
 
     if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS)
     {
-        camera.RotateScene(deltaX, deltaY);
+        if (scene->pickedPart)
+        {
+            scene->al.RotatePicked(*scene->pickedPart, camera.GetMouseRotation(deltaX, deltaY));
+        }
+        else
+        {
+            camera.RotateScene(deltaX, deltaY);
+        }
     }
     else if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS)
     {
-        camera.Pan(deltaX, deltaY);
+        if (scene->pickedPart)
+        {
+            float distance = camera.DepthToDistance(scene->pickedDepth);
+            scene->al.TranslatePicked(*scene->pickedPart, camera.GetMouseTranslation(deltaX, deltaY, distance));
+        }
+        else
+        {
+            camera.Pan(deltaX, deltaY);
+        }
     }
 }
 
@@ -220,6 +326,21 @@ void ScrollCallback(GLFWwindow* window, double scrollOffsetX, double scrollOffse
     }
 
     scene->camera.Zoom((float) scrollOffsetY * scrollSpeed);
+}
+
+void FramebufferSizeCallback(GLFWwindow* window, int bufferWidth, int bufferHeight)
+{
+    Scene* scene = (Scene*) glfwGetWindowUserPointer(window);
+    if (!scene || bufferWidth == 0 || bufferHeight == 0)
+    {
+        return;  // The size is 0 when the window is minimized
+    }
+
+    GLCall(glViewport(0, 0, bufferWidth, bufferHeight));
+
+    int windowWidth, windowHeight;
+    glfwGetWindowSize(window, &windowWidth, &windowHeight);
+    scene->camera.SetSize(windowWidth, windowHeight);
 }
 
 void Camera::EnableInputs(GLFWwindow* window)
@@ -237,4 +358,7 @@ void Camera::EnableInputs(GLFWwindow* window)
 
     // Handle scroll inputs
     glfwSetScrollCallback(window, ScrollCallback);
+
+    // Handle changes of the window size
+    glfwSetFramebufferSizeCallback(window, FramebufferSizeCallback);
 }

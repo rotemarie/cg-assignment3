@@ -71,6 +71,20 @@ class Camera
         // Handle inputs. The callbacks use a Scene, that main.cpp sets as the Window User Pointer
         void EnableInputs(GLFWwindow* window);
 
+        // Update the window size (in the units of the mouse position) and the Projection matrix
+        void SetSize(int width, int height);
+
+        // The Z-Buffer formula: convert a value of the Depth Buffer (0 to 1) to the distance from the camera along its view axis
+        float DepthToDistance(float depth) const;
+
+        // Size of one pixel in world units, at the given distance from the camera
+        float GetUnitsPerPixel(float distance) const;
+
+        // The world translation / rotation that looks on the screen like the mouse movement (in pixels), in the current view.
+        // The translation is for a point at the given distance, so that it stays under the mouse
+        glm::vec3 GetMouseTranslation(float deltaX, float deltaY, float distance) const;
+        glm::mat4 GetMouseRotation(float deltaX, float deltaY) const;
+
         // Rebuild the View matrix from the camera position and the scene rotation
         void UpdateView();
 

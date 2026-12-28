@@ -12,19 +12,33 @@ struct Scene
 
     Camera& camera;
     AL& al;
+    Shader& shader;
     glm::vec3 initialCameraPosition;
 
     BodyPart* selectedJoint = nullptr;    // nullptr until a joint key is pressed
     float rotationAngle = InitialAngle;   // Degrees per key press
     bool worldAxes = false;               // false: the joint's own axes, true: the global axes
 
-    Scene(Camera& camera, AL& al, const glm::vec3& cameraPosition)
-        : camera(camera), al(al), initialCameraPosition(cameraPosition) {}
+    // Color Picking
+    bool pickingMode = false;
+    BodyPart* pickedPart = nullptr;       // The part under the mouse while a button is held (nullptr: the background)
+    float pickedDepth = 1.0f;             // Its value in the Depth Buffer, at the clicked pixel
 
-    // Return to the state of the first load
+    Scene(Camera& camera, AL& al, Shader& shader, const glm::vec3& cameraPosition)
+        : camera(camera), al(al), shader(shader), initialCameraPosition(cameraPosition) {}
+
+    // Return all the picked parts to their places
+    void ResetPicking()
+    {
+        al.ResetPicking();
+        pickedPart = nullptr;
+    }
+
+    // Return to the state of the first load (the Picking Mode stays on if it was on)
     void Reset()
     {
         al.ResetJoints();
+        ResetPicking();
         camera.Reset(initialCameraPosition);
         selectedJoint = nullptr;
         rotationAngle = InitialAngle;

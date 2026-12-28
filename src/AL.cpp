@@ -68,18 +68,54 @@ static const std::vector<RigEntry> rigTable = {
 //////////////
 
 BodyPart::BodyPart(std::unique_ptr<Mesh> mesh, BodyPart* parent, const glm::vec3& pivot, bool movable)
-    : m_Mesh(std::move(mesh)), m_Parent(parent), m_Pivot(pivot), m_Movable(movable)
+    : m_Mesh(std::move(mesh)), m_Parent(parent), m_Pivot(pivot), m_Movable(movable), m_Center(0.0f)
 {
+    const std::vector<float>& vertices = m_Mesh->GetVertices();
+    if (!vertices.empty())
+    {
+        glm::vec3 minCorner(vertices[0], vertices[1], vertices[2]);
+        glm::vec3 maxCorner = minCorner;
+        for (size_t i = 0; i < vertices.size(); i += Mesh::FloatsPerVertex)
+        {
+            glm::vec3 position(vertices[i], vertices[i + 1], vertices[i + 2]);
+            minCorner = glm::min(minCorner, position);
+            maxCorner = glm::max(maxCorner, position);
+        }
+        m_Center = (minCorner + maxCorner) / 2.0f;
+    }
+}
+
+// Remove the float errors from the rotation of a rigid transformation (its translation doesn't change)
+static glm::mat4 NormalizeRotation(const glm::mat4& matrix)
+{
+    glm::mat4 result = glm::mat4_cast(glm::normalize(glm::quat_cast(matrix)));
+    result[3] = matrix[3];
+    return result;
+}
+
+glm::mat4 BodyPart::GetParentFrame() const
+{
+    return m_Parent ? m_Parent->m_GlobalModel * m_Picking : m_Picking;
+}
+
+void BodyPart::ApplyPicking(const glm::mat4& worldTransform)
+{
+    // M_picking is placed after the parent's matrix, so the world transformation is expressed in the parent's coordinates
+    glm::mat4 parentModel = m_Parent ? m_Parent->m_GlobalModel : glm::mat4(1.0f);
+    m_Picking = NormalizeRotation(glm::inverse(parentModel) * worldTransform * parentModel * m_Picking);
+}
+
+glm::vec3 BodyPart::GetGlobalCenter() const
+{
+    return glm::vec3(m_GlobalModel * glm::vec4(m_Center, 1.0f));
 }
 
 void BodyPart::UpdateGlobalModel()
 {
-    glm::mat4 parentModel = m_Parent ? m_Parent->m_GlobalModel : glm::mat4(1.0f);
-
-    // Read from right to left: move the pivot to the origin, rotate, move it back, then follow the parent
+    // Read from right to left: move the pivot to the origin, rotate, move it back, then follow the picking and the parent
     glm::mat4 toPivot = glm::translate(glm::mat4(1.0f), m_Pivot);
     glm::mat4 fromPivot = glm::translate(glm::mat4(1.0f), -m_Pivot);
-    m_GlobalModel = parentModel * toPivot * m_LocalRotation * fromPivot;
+    m_GlobalModel = GetParentFrame() * toPivot * m_LocalRotation * fromPivot;
 }
 
 ////////
@@ -156,12 +192,9 @@ void AL::RotateJoint(BodyPart& joint, const glm::vec3& axis, float angleDegrees,
         // Several keys can be handled between two frames, so make sure that the parent's matrix is up to date
         UpdateModelMatrices();
 
-        // The rotation part of the parent's global matrix (its translation is dropped)
-        glm::mat4 parentRotation = glm::mat4(1.0f);
-        if (joint.GetParent())
-        {
-            parentRotation = glm::mat4(glm::mat3(joint.GetParent()->GetGlobalModel()));
-        }
+        // The rotation part of the parent's global matrix (its translation is dropped).
+        // It includes the joint's own picking matrix, so it is right for a picked part as well
+        glm::mat4 parentRotation = glm::mat4(glm::mat3(joint.GetParentFrame()));
 
         // Change of coordinate systems: express the world axis in the parent's coordinates.
         // The inverse of a rotation matrix is its transpose
@@ -173,7 +206,7 @@ void AL::RotateJoint(BodyPart& joint, const glm::vec3& axis, float angleDegrees,
     }
 
     // Float errors add up over many steps, so normalize to keep it a pure rotation (without scale or shear)
-    joint.SetLocalRotation(glm::mat4_cast(glm::normalize(glm::quat_cast(rotation))));
+    joint.SetLocalRotation(NormalizeRotation(rotation));
 }
 
 void AL::ResetJoints()
@@ -182,6 +215,55 @@ void AL::ResetJoints()
     {
         part->SetLocalRotation(glm::mat4(1.0f));
     }
+}
+
+void AL::TranslatePicked(BodyPart& part, const glm::vec3& translation)
+{
+    UpdateModelMatrices();
+    part.ApplyPicking(glm::translate(glm::mat4(1.0f), translation));
+}
+
+void AL::RotatePicked(BodyPart& part, const glm::mat4& rotation)
+{
+    UpdateModelMatrices();
+
+    // Like the joints, but around the current center of the part instead of its pivot
+    glm::vec3 center = part.GetGlobalCenter();
+    part.ApplyPicking(glm::translate(glm::mat4(1.0f), center) * rotation * glm::translate(glm::mat4(1.0f), -center));
+}
+
+void AL::ResetPicking()
+{
+    for (const std::unique_ptr<BodyPart>& part : m_Parts)
+    {
+        part->ResetPicking();
+    }
+}
+
+// The ID of a part is its index + 1 in the red channel (0 is the black background), enough for 255 parts
+void AL::DrawIDs(Shader& shader, const glm::mat4& viewProjection)
+{
+    UpdateModelMatrices();
+
+    shader.SetUniform1i("u_PickingMode", 1);
+    for (size_t i = 0; i < m_Parts.size(); i++)
+    {
+        glm::vec4 color = glm::vec4((float) (i + 1) / 255.0f, 0.0f, 0.0f, 1.0f);
+        shader.SetUniform4f("u_Color", color);
+        shader.SetUniformMat4f("u_MVP", viewProjection * m_Parts[i]->GetGlobalModel());
+
+        // Not Mesh::Draw(): it pushes the triangles backward in the Depth Buffer (to make place for the wireframe),
+        // and the picking needs their exact depth
+        m_Parts[i]->GetMesh().Bind();
+        GLCall(glDrawElements(GL_TRIANGLES, m_Parts[i]->GetMesh().GetCount(), GL_UNSIGNED_INT, nullptr));
+    }
+    shader.SetUniform1i("u_PickingMode", 0);
+}
+
+BodyPart* AL::FindPartByID(const unsigned char color[4]) const
+{
+    size_t id = color[0];
+    return (id >= 1 && id <= m_Parts.size()) ? m_Parts[id - 1].get() : nullptr;
 }
 
 void AL::Draw(Shader& shader, const glm::mat4& viewProjection, bool wireframe) const

@@ -17,15 +17,27 @@ class BodyPart
         BodyPart* m_Parent;       // nullptr for the root (the pelvis)
         glm::vec3 m_Pivot;        // The joint, in AL's model space. Not used by rigid parts (their rotation stays the identity)
         bool m_Movable;           // true when the part has a joint in the Rig Table
+        glm::vec3 m_Center;       // Center of the mesh's bounding box, in AL's model space
 
         glm::mat4 m_LocalRotation = glm::mat4(1.0f);   // Rotation of the joint, relative to the parent
+        glm::mat4 m_Picking = glm::mat4(1.0f);         // Movement by the Color Picking mode (the identity when the part is in its place)
         glm::mat4 m_GlobalModel = glm::mat4(1.0f);     // Model matrix of the current frame
     public:
         BodyPart(std::unique_ptr<Mesh> mesh, BodyPart* parent, const glm::vec3& pivot, bool movable);
 
-        // M_global(part) = M_global(parent) * T(pivot) * R_local * T(-pivot)
+        // M_global(part) = M_global(parent) * M_picking * T(pivot) * R_local * T(-pivot)
         // The parent's Model matrix must be already updated
         void UpdateGlobalModel();
+
+        // The matrix that the joint rotation is relative to: M_global(parent) * M_picking
+        glm::mat4 GetParentFrame() const;
+
+        // Move the part by a rigid transformation that is given in world space (added to its current picking matrix)
+        void ApplyPicking(const glm::mat4& worldTransform);
+        inline void ResetPicking() { m_Picking = glm::mat4(1.0f); }
+
+        // Current center of the part, in world space
+        glm::vec3 GetGlobalCenter() const;
 
         inline void SetLocalRotation(const glm::mat4& rotation) { m_LocalRotation = rotation; }
 
@@ -62,6 +74,19 @@ class AL
 
         // Cancel all the joint rotations
         void ResetJoints();
+
+        // Color Picking: move or rotate a part (and its children) in world space. The rotation is around its current center
+        void TranslatePicked(BodyPart& part, const glm::vec3& translation);
+        void RotatePicked(BodyPart& part, const glm::mat4& rotation);
+
+        // Return all the picked parts to their places
+        void ResetPicking();
+
+        // Draw every part with a unique flat color, for the Color Picking
+        void DrawIDs(Shader& shader, const glm::mat4& viewProjection);
+
+        // Convert a color that was drawn by DrawIDs to its part (nullptr for the black background)
+        BodyPart* FindPartByID(const unsigned char color[4]) const;
 
         // Draw all the parts, each one with its own Model matrix (call UpdateModelMatrices() before)
         void Draw(Shader& shader, const glm::mat4& viewProjection, bool wireframe) const;

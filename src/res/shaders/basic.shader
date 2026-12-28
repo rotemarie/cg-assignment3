@@ -27,9 +27,16 @@ in vec2 v_TexCoord;
 
 uniform vec4 u_Color;
 uniform sampler2D u_Texture;
+uniform int u_PickingMode;  // 1: draw only with u_Color (the ID of the part), 0: normal drawing
 
 void main()
 {
+	if (u_PickingMode == 1)
+	{
+		FragColor = u_Color;
+		return;
+	}
+
 	vec4 texColor = texture(u_Texture, v_TexCoord) * u_Color;
 	// gl_FragColor = texColor * v_Color;  // Deprecated
 	FragColor = texColor * v_Color;

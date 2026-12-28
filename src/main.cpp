@@ -103,7 +103,7 @@ int main(int argc, char* argv[])
         camera.EnableInputs(window);
 
         /* Give the input callbacks access to the camera, AL and the current selection */
-        Scene scene(camera, al, cameraPosition);
+        Scene scene(camera, al, shader, cameraPosition);
         glfwSetWindowUserPointer(window, &scene);
 
         /* Loop until the user closes the window */
