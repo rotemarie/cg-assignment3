@@ -1,0 +1,62 @@
+#pragma once
+
+#include <glm/glm.hpp>
+
+#include <Mesh.h>
+#include <Shader.h>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+// One body part of AL: its mesh and its place in the hierarchy
+class BodyPart
+{
+    private:
+        std::unique_ptr<Mesh> m_Mesh;
+        BodyPart* m_Parent;       // nullptr for the root (the pelvis)
+        glm::vec3 m_Pivot;        // The joint, in AL's model space. Not used by rigid parts (their rotation stays the identity)
+        bool m_Movable;           // true when the part has a joint in the Rig Table
+
+        glm::mat4 m_LocalRotation = glm::mat4(1.0f);   // Rotation of the joint, relative to the parent
+        glm::mat4 m_GlobalModel = glm::mat4(1.0f);     // Model matrix of the current frame
+    public:
+        BodyPart(std::unique_ptr<Mesh> mesh, BodyPart* parent, const glm::vec3& pivot, bool movable);
+
+        // M_global(part) = M_global(parent) * T(pivot) * R_local * T(-pivot)
+        // The parent's Model matrix must be already updated
+        void UpdateGlobalModel();
+
+        inline void SetLocalRotation(const glm::mat4& rotation) { m_LocalRotation = rotation; }
+
+        inline const Mesh& GetMesh() const { return *m_Mesh; }
+        inline const std::string& GetName() const { return m_Mesh->GetName(); }
+        inline const BodyPart* GetParent() const { return m_Parent; }
+        inline const glm::vec3& GetPivot() const { return m_Pivot; }
+        inline bool IsMovable() const { return m_Movable; }
+        inline const glm::mat4& GetLocalRotation() const { return m_LocalRotation; }
+        inline const glm::mat4& GetGlobalModel() const { return m_GlobalModel; }
+};
+
+// All of AL's body parts, connected by the Rig Table of the assignment
+class AL
+{
+    private:
+        // Parents always appear before their children, so one pass over the list updates the whole hierarchy.
+        // Held by pointers, so the parent pointers stay valid when the list grows
+        std::vector<std::unique_ptr<BodyPart>> m_Parts;
+    public:
+        // Load the parts (.ply) from the folder and connect them
+        AL(const std::string& meshesFolder);
+
+        // Find a part by the name of its mesh, for example "handL" (nullptr when it doesn't exist)
+        BodyPart* FindPart(const std::string& name) const;
+
+        // Compute the Model matrices of all the parts, from the root down
+        void UpdateModelMatrices();
+
+        // Draw all the parts, each one with its own Model matrix (call UpdateModelMatrices() before)
+        void Draw(Shader& shader, const glm::mat4& viewProjection, bool wireframe) const;
+
+        inline const std::vector<std::unique_ptr<BodyPart>>& GetParts() const { return m_Parts; }
+};

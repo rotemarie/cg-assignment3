@@ -7,12 +7,10 @@
 #include <Shader.h>
 #include <Texture.h>
 #include <Camera.h>
-#include <Mesh.h>
+#include <AL.h>
 
 #include <iostream>
-#include <memory>
 #include <string>
-#include <vector>
 
 /* Window size */
 const unsigned int width = 800;
@@ -80,8 +78,8 @@ int main(int argc, char* argv[])
         GLCall(glEnable(GL_BLEND));
         GLCall(glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
 
-        /* Load all the meshes from the meshes folder (each mesh has its own VAO, VBO and EBO) */
-        std::vector<std::unique_ptr<Mesh>> meshes = Mesh::LoadFolder(meshesFolder);
+        /* Load AL's body parts and connect them by the Rig Table */
+        AL al(meshesFolder);
 
         /* Create texture */
         Texture texture("res/textures/white.png");
@@ -112,31 +110,12 @@ int main(int argc, char* argv[])
             /* Render here */
             GLCall(glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
 
-            /* The parts are already modeled in their correct positions, so the Model matrix is the identity */
-            glm::mat4 model = glm::mat4(1.0f);
-            glm::mat4 mvp = camera.GetProjectionMatrix() * camera.GetViewMatrix() * model;
-
-            /* u_Color is multiplied by the mesh colors: white keeps them as they are, black fits the wireframe of all the meshes */
-            glm::vec4 color = glm::vec4(1.0f, 1.0f, 1.0f, 1.0f);
-            glm::vec4 wireframeColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+            /* Compute the Model matrix of every part, from the parents to their children */
+            al.UpdateModelMatrices();
 
             shader.Bind();
             shader.SetUniform1i("u_Texture", 0);
-            shader.SetUniformMat4f("u_MVP", mvp);
-
-            for (const std::unique_ptr<Mesh>& mesh : meshes)
-            {
-                /* Draw the mesh with its own colors */
-                shader.SetUniform4f("u_Color", color);
-                mesh->Draw();
-
-                /* Draw the wireframe of the mesh on top of it (uses the same u_MVP, so it stays on the mesh) */
-                if (meshesWireframe)
-                {
-                    shader.SetUniform4f("u_Color", wireframeColor);
-                    mesh->DrawWireframe();
-                }
-            }
+            al.Draw(shader, camera.GetProjectionMatrix() * camera.GetViewMatrix(), meshesWireframe);
 
             /* Swap front and back buffers */
             glfwSwapBuffers(window);
