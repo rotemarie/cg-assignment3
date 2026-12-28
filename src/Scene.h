@@ -13,19 +13,39 @@ struct Scene
     Camera& camera;
     AL& al;
     Shader& shader;
+
+    // Initial view, for the reset
     glm::vec3 initialCameraPosition;
+    float FOVdegree;
+    float nearPlane;
+    float farPlane;
 
     BodyPart* selectedJoint = nullptr;    // nullptr until a joint key is pressed
     float rotationAngle = InitialAngle;   // Degrees per key press
     bool worldAxes = false;               // false: the joint's own axes, true: the global axes
+
+    bool limitsOn = false;                // true: ignore rotations that pass the limits of the joint
 
     // Color Picking
     bool pickingMode = false;
     BodyPart* pickedPart = nullptr;       // The part under the mouse while a button is held (nullptr: the background)
     float pickedDepth = 1.0f;             // Its value in the Depth Buffer, at the clicked pixel
 
-    Scene(Camera& camera, AL& al, Shader& shader, const glm::vec3& cameraPosition)
-        : camera(camera), al(al), shader(shader), initialCameraPosition(cameraPosition) {}
+    Scene(Camera& camera, AL& al, Shader& shader, const glm::vec3& cameraPosition, float FOVdegree, float nearPlane, float farPlane)
+        : camera(camera), al(al), shader(shader), initialCameraPosition(cameraPosition),
+          FOVdegree(FOVdegree), nearPlane(nearPlane), farPlane(farPlane) {}
+
+    void ToggleProjection()
+    {
+        if (camera.IsPerspective())
+        {
+            camera.SetOrthographic(nearPlane, farPlane);
+        }
+        else
+        {
+            camera.SetPerspective(FOVdegree, nearPlane, farPlane);
+        }
+    }
 
     // Return all the picked parts to their places
     void ResetPicking()
@@ -39,9 +59,11 @@ struct Scene
     {
         al.ResetJoints();
         ResetPicking();
+        camera.SetPerspective(FOVdegree, nearPlane, farPlane);
         camera.Reset(initialCameraPosition);
         selectedJoint = nullptr;
         rotationAngle = InitialAngle;
         worldAxes = false;
+        limitsOn = false;
     }
 };

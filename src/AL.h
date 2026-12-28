@@ -9,6 +9,13 @@
 #include <string>
 #include <vector>
 
+// The minimum and maximum total angle (in degrees) of a joint around each of its axes
+struct JointLimits
+{
+    glm::vec3 min = glm::vec3(0.0f);
+    glm::vec3 max = glm::vec3(0.0f);
+};
+
 // One body part of AL: its mesh and its place in the hierarchy
 class BodyPart
 {
@@ -19,11 +26,14 @@ class BodyPart
         bool m_Movable;           // true when the part has a joint in the Rig Table
         glm::vec3 m_Center;       // Center of the mesh's bounding box, in AL's model space
 
+        JointLimits m_Limits;
+        glm::vec3 m_KeyAngles = glm::vec3(0.0f);       // Total angle that the keys rotated the joint around X, Y, Z (degrees)
+
         glm::mat4 m_LocalRotation = glm::mat4(1.0f);   // Rotation of the joint, relative to the parent
         glm::mat4 m_Picking = glm::mat4(1.0f);         // Movement by the Color Picking mode (the identity when the part is in its place)
         glm::mat4 m_GlobalModel = glm::mat4(1.0f);     // Model matrix of the current frame
     public:
-        BodyPart(std::unique_ptr<Mesh> mesh, BodyPart* parent, const glm::vec3& pivot, bool movable);
+        BodyPart(std::unique_ptr<Mesh> mesh, BodyPart* parent, const glm::vec3& pivot, bool movable, const JointLimits& limits);
 
         // M_global(part) = M_global(parent) * M_picking * T(pivot) * R_local * T(-pivot)
         // The parent's Model matrix must be already updated
@@ -38,6 +48,14 @@ class BodyPart
 
         // Current center of the part, in world space
         glm::vec3 GetGlobalCenter() const;
+
+        // Check if the joint can be rotated by these angles (X, Y, Z, in degrees) without passing its limits.
+        // A joint that is already past a limit can only rotate back
+        bool IsWithinLimits(const glm::vec3& angles) const;
+        inline void AddKeyAngles(const glm::vec3& angles) { m_KeyAngles += angles; }
+
+        // Return the joint to its initial rotation
+        inline void ResetJoint() { m_LocalRotation = glm::mat4(1.0f); m_KeyAngles = glm::vec3(0.0f); }
 
         inline void SetLocalRotation(const glm::mat4& rotation) { m_LocalRotation = rotation; }
 
@@ -70,7 +88,8 @@ class AL
         // Rotate a joint by a step around the X, Y or Z axis (unit vector). The step is added to its current rotation.
         // worldAxes = false: around the joint's current axes (after its own and its parents' rotations)
         // worldAxes = true: around the global axes, through the joint pivot
-        void RotateJoint(BodyPart& joint, const glm::vec3& axis, float angleDegrees, bool worldAxes);
+        // limitsOn = true: a rotation that passes the limits of the joint is ignored, and false is returned
+        bool RotateJoint(BodyPart& joint, const glm::vec3& axis, float angleDegrees, bool worldAxes, bool limitsOn = false);
 
         // Cancel all the joint rotations
         void ResetJoints();

@@ -9,12 +9,27 @@
 // Rig Table //
 ///////////////
 
+// Our choice of rotation limits for the bonus (total degrees around X, Y, Z). The arms and the legs are given for the left side
+static const JointLimits neckLimits     = { glm::vec3( -30.0f, -70.0f, -25.0f), glm::vec3( 30.0f, 70.0f,  25.0f) };
+static const JointLimits shoulderLimits = { glm::vec3( -90.0f, -30.0f, -20.0f), glm::vec3( 40.0f, 30.0f,  90.0f) };
+static const JointLimits elbowLimits    = { glm::vec3(-100.0f, -30.0f, -10.0f), glm::vec3(  0.0f, 45.0f,  30.0f) };
+static const JointLimits wristLimits    = { glm::vec3( -60.0f, -40.0f, -30.0f), glm::vec3( 60.0f, 40.0f,  30.0f) };
+static const JointLimits hipLimits      = { glm::vec3( -60.0f, -20.0f,  -5.0f), glm::vec3( 40.0f, 20.0f,  35.0f) };
+static const JointLimits kneeLimits     = { glm::vec3(   0.0f, -10.0f,  -5.0f), glm::vec3(110.0f, 10.0f,   5.0f) };
+
+// The right side is a mirror image (x -> -x): rotations around X stay the same, and around Y and Z they are reversed
+static JointLimits Mirror(const JointLimits& left)
+{
+    return { glm::vec3(left.min.x, -left.max.y, -left.max.z), glm::vec3(left.max.x, -left.min.y, -left.min.z) };
+}
+
 struct RigEntry
 {
     std::string name;
     std::string parent;                    // Empty for the root
     bool movable = false;
     glm::vec3 pivot = glm::vec3(0.0f);     // Only for movable parts
+    JointLimits limits = {};               // Only for movable parts
 };
 
 // The Rig Table from the assignment. Every parent is listed before its children: keep it this way when editing,
@@ -27,7 +42,7 @@ static const std::vector<RigEntry> rigTable = {
     { "buttons",   "coat" },
 
     // Head
-    { "face",      "coat",      true, glm::vec3( 0.00f,  1.00f, -0.10f) },
+    { "face",      "coat",      true, glm::vec3( 0.00f,  1.00f, -0.10f), neckLimits },
     { "hair",      "face" },
     { "hat",       "face" },
     { "band",      "face" },
@@ -39,20 +54,20 @@ static const std::vector<RigEntry> rigTable = {
     { "pupilR",    "irisR" },
 
     // Arms ("L" is on the +X side)
-    { "uparmL",    "coat",      true, glm::vec3( 1.28f,  0.50f, -0.36f) },
-    { "uparmR",    "coat",      true, glm::vec3(-1.28f,  0.50f, -0.36f) },
-    { "lowarmL",   "uparmL",    true, glm::vec3( 2.08f,  0.09f, -0.44f) },
-    { "lowarmR",   "uparmR",    true, glm::vec3(-2.08f,  0.09f, -0.44f) },
+    { "uparmL",    "coat",      true, glm::vec3( 1.28f,  0.50f, -0.36f), shoulderLimits },
+    { "uparmR",    "coat",      true, glm::vec3(-1.28f,  0.50f, -0.36f), Mirror(shoulderLimits) },
+    { "lowarmL",   "uparmL",    true, glm::vec3( 2.08f,  0.09f, -0.44f), elbowLimits },
+    { "lowarmR",   "uparmR",    true, glm::vec3(-2.08f,  0.09f, -0.44f), Mirror(elbowLimits) },
     { "sleaveL",   "lowarmL" },
     { "sleaveR",   "lowarmR" },
-    { "handL",     "lowarmL",   true, glm::vec3( 2.27f, -0.61f,  0.25f) },
-    { "handR",     "lowarmR",   true, glm::vec3(-2.27f, -0.61f,  0.25f) },
+    { "handL",     "lowarmL",   true, glm::vec3( 2.27f, -0.61f,  0.25f), wristLimits },
+    { "handR",     "lowarmR",   true, glm::vec3(-2.27f, -0.61f,  0.25f), Mirror(wristLimits) },
 
     // Legs
-    { "uplegL",    "pelvis",    true, glm::vec3( 0.42f, -1.25f, -0.05f) },
-    { "uplegR",    "pelvis",    true, glm::vec3(-0.42f, -1.25f, -0.05f) },
-    { "lowlegL",   "uplegL",    true, glm::vec3( 0.88f, -2.01f,  0.24f) },
-    { "lowlegR",   "uplegR",    true, glm::vec3(-0.88f, -2.01f,  0.24f) },
+    { "uplegL",    "pelvis",    true, glm::vec3( 0.42f, -1.25f, -0.05f), hipLimits },
+    { "uplegR",    "pelvis",    true, glm::vec3(-0.42f, -1.25f, -0.05f), Mirror(hipLimits) },
+    { "lowlegL",   "uplegL",    true, glm::vec3( 0.88f, -2.01f,  0.24f), kneeLimits },
+    { "lowlegR",   "uplegR",    true, glm::vec3(-0.88f, -2.01f,  0.24f), Mirror(kneeLimits) },
     { "shoe1L",    "lowlegL" },
     { "shoe1R",    "lowlegR" },
     { "shoe2L",    "shoe1L" },
@@ -67,8 +82,8 @@ static const std::vector<RigEntry> rigTable = {
 // BodyPart //
 //////////////
 
-BodyPart::BodyPart(std::unique_ptr<Mesh> mesh, BodyPart* parent, const glm::vec3& pivot, bool movable)
-    : m_Mesh(std::move(mesh)), m_Parent(parent), m_Pivot(pivot), m_Movable(movable), m_Center(0.0f)
+BodyPart::BodyPart(std::unique_ptr<Mesh> mesh, BodyPart* parent, const glm::vec3& pivot, bool movable, const JointLimits& limits)
+    : m_Mesh(std::move(mesh)), m_Parent(parent), m_Pivot(pivot), m_Movable(movable), m_Center(0.0f), m_Limits(limits)
 {
     const std::vector<float>& vertices = m_Mesh->GetVertices();
     if (!vertices.empty())
@@ -103,6 +118,19 @@ void BodyPart::ApplyPicking(const glm::mat4& worldTransform)
     // M_picking is placed after the parent's matrix, so the world transformation is expressed in the parent's coordinates
     glm::mat4 parentModel = m_Parent ? m_Parent->m_GlobalModel : glm::mat4(1.0f);
     m_Picking = NormalizeRotation(glm::inverse(parentModel) * worldTransform * parentModel * m_Picking);
+}
+
+bool BodyPart::IsWithinLimits(const glm::vec3& angles) const
+{
+    glm::vec3 total = m_KeyAngles + angles;
+    for (int i = 0; i < 3; i++)
+    {
+        if ((angles[i] > 0.0f && total[i] > m_Limits.max[i]) || (angles[i] < 0.0f && total[i] < m_Limits.min[i]))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 glm::vec3 BodyPart::GetGlobalCenter() const
@@ -150,7 +178,7 @@ AL::AL(const std::string& meshesFolder)
             std::cout << "Warning: part '" << entry.name << "' has no parent '" << entry.parent << "', it won't follow it" << std::endl;
         }
 
-        m_Parts.push_back(std::make_unique<BodyPart>(std::move(partMesh), parent, entry.pivot, entry.movable));
+        m_Parts.push_back(std::make_unique<BodyPart>(std::move(partMesh), parent, entry.pivot, entry.movable, entry.limits));
     }
 
     for (const std::unique_ptr<Mesh>& mesh : meshes)
@@ -182,8 +210,15 @@ void AL::UpdateModelMatrices()
     }
 }
 
-void AL::RotateJoint(BodyPart& joint, const glm::vec3& axis, float angleDegrees, bool worldAxes)
+bool AL::RotateJoint(BodyPart& joint, const glm::vec3& axis, float angleDegrees, bool worldAxes, bool limitsOn)
 {
+    // The angles are counted also when the limits are off, so they are right when the limits are turned on
+    if (limitsOn && !joint.IsWithinLimits(axis * angleDegrees))
+    {
+        return false;
+    }
+    joint.AddKeyAngles(axis * angleDegrees);
+
     glm::mat4 step = glm::rotate(glm::mat4(1.0f), glm::radians(angleDegrees), axis);
     glm::mat4 rotation = joint.GetLocalRotation();
 
@@ -207,13 +242,14 @@ void AL::RotateJoint(BodyPart& joint, const glm::vec3& axis, float angleDegrees,
 
     // Float errors add up over many steps, so normalize to keep it a pure rotation (without scale or shear)
     joint.SetLocalRotation(NormalizeRotation(rotation));
+    return true;
 }
 
 void AL::ResetJoints()
 {
     for (const std::unique_ptr<BodyPart>& part : m_Parts)
     {
-        part->SetLocalRotation(glm::mat4(1.0f));
+        part->ResetJoint();
     }
 }
 

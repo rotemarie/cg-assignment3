@@ -15,26 +15,49 @@ static const float scrollSpeed = 0.5f;    // World units per scroll step
 static const float minDistance = 3.7f;
 static const float maxDistance = 90.0f;
 
+// In Orthographic mode the camera can move until the near plane (0.1) or the far plane (100) slices AL through his center.
+// It stops there, because AL's size doesn't change in this mode: farther than that he would just disappear without a warning
+static const float orthographicMinZ = 0.0f;
+static const float orthographicMaxZ = 100.0f;
+
 void Camera::SetOrthographic(float nearPlane, float farPlane)
 {
+    m_Perspective = false;
     m_Near = nearPlane;
     m_Far = farPlane;
 
-    // Rest Projection and View matrices
-    m_Projection = glm::ortho(m_Left, m_Right, m_Bottom, m_Top, nearPlane, farPlane);
+    // Reset Projection and View matrices
+    UpdateProjection();
     UpdateView();
 }
 
 void Camera::SetPerspective(float FOVdegree, float nearPlane, float farPlane)
 {
+    m_Perspective = true;
     m_FOVdegree = FOVdegree;
     m_Near = nearPlane;
     m_Far = farPlane;
 
-    // Reset Projection and View matrices (glm::perspective expects the angle in radians)
+    // Reset Projection and View matrices
+    // (the camera may be at a position that only the Orthographic mode allows, so limit it again)
+    UpdateProjection();
+    Zoom(0.0f);
+}
+
+void Camera::UpdateProjection()
+{
     float aspectRatio = (float) m_Width / (float) m_Height;
-    m_Projection = glm::perspective(glm::radians(m_FOVdegree), aspectRatio, m_Near, m_Far);
-    UpdateView();
+    if (m_Perspective)
+    {
+        // glm::perspective expects the angle in radians
+        m_Projection = glm::perspective(glm::radians(m_FOVdegree), aspectRatio, m_Near, m_Far);
+    }
+    else
+    {
+        float top = m_OrthographicDistance * std::tan(glm::radians(m_FOVdegree) / 2.0f);
+        float right = top * aspectRatio;
+        m_Projection = glm::ortho(-right, right, -top, top, m_Near, m_Far);
+    }
 }
 
 void Camera::UpdateView()
@@ -60,17 +83,27 @@ void Camera::SetSize(int width, int height)
 {
     m_Width = width;
     m_Height = height;
-    SetPerspective(m_FOVdegree, m_Near, m_Far);
+    UpdateProjection();
 }
 
 float Camera::DepthToDistance(float depth) const
 {
+    if (!m_Perspective)
+    {
+        return m_Near + depth * (m_Far - m_Near);  // The Orthographic projection is linear in z
+    }
+
     // The inverse of what the perspective projection does to z: depth 0 is the near plane and depth 1 is the far plane
     return m_Near * m_Far / (m_Far - depth * (m_Far - m_Near));
 }
 
 float Camera::GetUnitsPerPixel(float distance) const
 {
+    if (!m_Perspective)
+    {
+        distance = m_OrthographicDistance;  // The size on the screen doesn't depend on the distance
+    }
+
     // The window height covers 2 * distance * tan(FOV / 2) units
     return 2.0f * distance * std::tan(glm::radians(m_FOVdegree) / 2.0f) / (float) m_Height;
 }
@@ -121,7 +154,9 @@ void Camera::Pan(float deltaX, float deltaY)
 
 void Camera::Zoom(float amount)
 {
-    m_Position.z = glm::clamp(m_Position.z - amount, minDistance, maxDistance);
+    float minZ = m_Perspective ? minDistance : orthographicMinZ;
+    float maxZ = m_Perspective ? maxDistance : orthographicMaxZ;
+    m_Position.z = glm::clamp(m_Position.z - amount, minZ, maxZ);
     UpdateView();
 }
 
@@ -142,7 +177,11 @@ static void RotateSelectedJoint(Scene& scene, const glm::vec3& axis, float direc
         std::cout << "Select a joint first (H or 0-9)" << std::endl;
         return;
     }
-    scene.al.RotateJoint(*scene.selectedJoint, axis, direction * scene.rotationAngle, scene.worldAxes);
+
+    if (!scene.al.RotateJoint(*scene.selectedJoint, axis, direction * scene.rotationAngle, scene.worldAxes, scene.limitsOn))
+    {
+        std::cout << "Rotation ignored: it passes the limit of " << scene.selectedJoint->GetName() << std::endl;
+    }
 }
 
 void KeyCallback(GLFWwindow* window, int key, int scanCode, int action, int mods)
@@ -200,6 +239,14 @@ void KeyCallback(GLFWwindow* window, int key, int scanCode, int action, int mods
             case GLFW_KEY_W:
                 scene->worldAxes = !scene->worldAxes;
                 std::cout << "Rotation axes: " << (scene->worldAxes ? "world" : "local") << std::endl;
+                break;
+            case GLFW_KEY_V:
+                scene->ToggleProjection();
+                std::cout << "Projection: " << (scene->camera.IsPerspective() ? "perspective" : "orthographic") << std::endl;
+                break;
+            case GLFW_KEY_L:
+                scene->limitsOn = !scene->limitsOn;
+                std::cout << "Rotation limits: " << (scene->limitsOn ? "on" : "off") << std::endl;
                 break;
             case GLFW_KEY_P:
                 scene->pickingMode = !scene->pickingMode;

@@ -27,6 +27,7 @@ class Camera
         glm::mat4 m_SceneRotation = glm::mat4(1.0f);  // Rotation of the whole scene by the mouse, part of the View matrix
 
         // Projection matrix parameters
+        bool m_Perspective = false;
         float m_Near = 0.1f; 
         float m_Far = 100.0f;
         int m_Width;
@@ -35,11 +36,8 @@ class Camera
         // Perspective Projection parameters
         float m_FOVdegree = 45.0f;  // Vertical Field Of View angle
 
-        // Orthographic Projection parameters
-        float m_Left = -1.0f;
-        float m_Right = 1.0f;
-        float m_Bottom = -1.0f; 
-        float m_Top = 1.0f;
+        // Orthographic Projection parameters: the view is as large as the Perspective view at this distance from the camera
+        float m_OrthographicDistance = 10.0f;
     public:
         // Last mouse position, to compute how much the mouse moved
         double m_OldMouseX = 0.0;
@@ -53,6 +51,8 @@ class Camera
 
         // Update Projection matrix for Perspective mode (FOVdegree is the vertical angle, in degrees)
         void SetPerspective(float FOVdegree, float nearPlane, float farPlane);
+
+        inline bool IsPerspective() const { return m_Perspective; }
 
         // Place the camera (it keeps looking in the same direction) and update the View matrix
         void SetPosition(const glm::vec3& position);
@@ -77,13 +77,16 @@ class Camera
         // The Z-Buffer formula: convert a value of the Depth Buffer (0 to 1) to the distance from the camera along its view axis
         float DepthToDistance(float depth) const;
 
-        // Size of one pixel in world units, at the given distance from the camera
+        // Size of one pixel in world units, at the given distance from the camera (in Orthographic mode it's the same at any distance)
         float GetUnitsPerPixel(float distance) const;
 
         // The world translation / rotation that looks on the screen like the mouse movement (in pixels), in the current view.
         // The translation is for a point at the given distance, so that it stays under the mouse
         glm::vec3 GetMouseTranslation(float deltaX, float deltaY, float distance) const;
         glm::mat4 GetMouseRotation(float deltaX, float deltaY) const;
+
+        // Rebuild the Projection matrix from the current mode and its parameters
+        void UpdateProjection();
 
         // Rebuild the View matrix from the camera position and the scene rotation
         void UpdateView();
