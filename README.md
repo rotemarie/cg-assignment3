@@ -43,6 +43,15 @@ Left and right are AL's own sides.
 | Right drag | Move the camera; AL follows the mouse | Move the part; it stays under the mouse |
 | Scroll | Move the camera forward / backward | The same |
 
+## Examples
+
+| | |
+|---|---|
+| <img src="results/initial_view.png" width="380"><br>Initial view | <img src="results/mouse_rotation.png" width="380"><br>The whole AL rotated by the mouse |
+| <img src="results/elbow_local_axes.png" width="380"><br>Left shoulder raised by 90°, then the elbow rotated by 60° around X: **local** axes | <img src="results/elbow_world_axes.png" width="380"><br>The same keys with **world** axes |
+| <img src="results/joints_example.png" width="380"><br>The example from Part 4: shoulder 90°, elbow 90°, then the shoulder around Y. The arm stays attached | <img src="results/picking.png" width="380"><br>Picking Mode: the left arm was moved and rotated together with its children |
+| <img src="results/orthographic.png" width="380"><br>Bonus: Orthographic projection | <img src="results/orthographic_near_slice.png" width="380"><br>Bonus: the near plane slices AL |
+
 ## Changes to the engine
 
 ### New files
@@ -51,6 +60,7 @@ Left and right are AL's own sides.
 | `src/AL.h/.cpp` | The Rig Table and the joint limits.<br>`BodyPart`: one part (mesh, parent, pivot, local rotation, picking matrix). `UpdateGlobalModel` computes its Model matrix, `ApplyPicking` moves it in world space, `IsWithinLimits` checks the limits.<br>`AL`: all the parts. `FindPart`, `UpdateModelMatrices`, `RotateJoint` (local and world axes), `ResetJoints`, `TranslatePicked`, `RotatePicked`, `ResetPicking`, `DrawIDs`, `FindPartByID`, `Draw` |
 | `src/Scene.h` | `Scene`: everything the callbacks need (camera, AL, shader, selected joint, modes, picked part and its depth), with `Reset` and `ToggleProjection`. It is the Window User Pointer |
 | `src/res/meshes/parts/*.ply` | AL's 35 parts |
+| `results/*.png` | The example images above |
 
 ### Modified files
 | File | Change |
