@@ -24,6 +24,7 @@ class Camera
         glm::vec3 m_Position = glm::vec3(0.0f, 0.0f, 0.0f);
         glm::vec3 m_Orientation = glm::vec3(0.0f, 0.0f, -1.0f);
         glm::vec3 m_Up = glm::vec3(0.0f, 1.0f, 0.0f);
+        glm::mat4 m_SceneRotation = glm::mat4(1.0f);  // Rotation of the whole scene by the mouse, part of the View matrix
 
         // Projection matrix parameters
         float m_Near = 0.1f; 
@@ -40,11 +41,9 @@ class Camera
         float m_Bottom = -1.0f; 
         float m_Top = 1.0f;
     public:
-        // Prevent the camera from jumping around when first clicking left click
+        // Last mouse position, to compute how much the mouse moved
         double m_OldMouseX = 0.0;
         double m_OldMouseY = 0.0;
-        double m_NewMouseX = 0.0;
-        double m_NewMouseY = 0.0;
     public:
         Camera(int width, int height)
             : m_Width(width), m_Height(height) {};
@@ -58,8 +57,22 @@ class Camera
         // Place the camera (it keeps looking in the same direction) and update the View matrix
         void SetPosition(const glm::vec3& position);
 
+        // Place the camera and cancel the rotation of the scene
+        void Reset(const glm::vec3& position);
+
+        // Mouse movements. All of them change only the View matrix, and the mouse movement is given in pixels:
+        // Rotate the whole scene: left-right around the global Y axis, up-down around the global X axis
+        void RotateScene(float deltaX, float deltaY);
+        // Move the camera up, down, left or right, so that the scene follows the mouse
+        void Pan(float deltaX, float deltaY);
+        // Move the camera along the Z axis (positive: forward, closer to the scene)
+        void Zoom(float amount);
+
         // Handle inputs. The callbacks use a Scene, that main.cpp sets as the Window User Pointer
         void EnableInputs(GLFWwindow* window);
+
+        // Rebuild the View matrix from the camera position and the scene rotation
+        void UpdateView();
 
         inline glm::mat4 GetViewMatrix() const { return m_View; }
         inline glm::mat4 GetProjectionMatrix() const { return m_Projection; }

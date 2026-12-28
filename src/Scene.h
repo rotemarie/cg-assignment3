@@ -25,7 +25,7 @@ struct Scene
     void Reset()
     {
         al.ResetJoints();
-        camera.SetPosition(initialCameraPosition);
+        camera.Reset(initialCameraPosition);
         selectedJoint = nullptr;
         rotationAngle = InitialAngle;
         worldAxes = false;
