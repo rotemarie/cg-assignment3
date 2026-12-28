@@ -4,10 +4,6 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <Debugger.h>
-#include <VertexBuffer.h>
-#include <VertexBufferLayout.h>
-#include <IndexBuffer.h>
-#include <VertexArray.h>
 #include <Shader.h>
 #include <Texture.h>
 #include <Camera.h>
@@ -21,38 +17,22 @@
 /* Window size */
 const unsigned int width = 800;
 const unsigned int height = 800;
-// const float FOVdegree = 45.0f;  // Field Of View Angle
+const float FOVdegree = 45.0f;  // Field Of View Angle
 // Named nearPlane/farPlane because <windows.h> defines "near" and "far" as macros
 const float nearPlane = 0.1f;
 const float farPlane = 100.0f;
 
+/* Initial camera position: AL is about 6 units tall, so from here all of him is visible (looking towards -Z) */
+const glm::vec3 cameraPosition = glm::vec3(0.0f, -0.35f, 10.0f);
+
 /* Path to the folder that contains the mesh files (.ply) to load.
    The default path is relative to the "bin" folder: place the mesh files in "src/res/meshes/parts",
    and they are copied to "bin/res/meshes/parts" when compiling.
-   A full path works as well, for example: "C:/Users/me/Downloads/parts" (use "/" and not "\" in the path).
-   While the folder doesn't exist (or the path is empty), the default shape is rendered instead */
+   A full path works as well, for example: "C:/Users/me/Downloads/parts" (use "/" and not "\" in the path) */
 const std::string meshesFolder = "res/meshes/parts";
-
-/* Scale of the loaded meshes, so that they fit in the default Orthographic view */
-const float meshesScale = 0.25f;
 
 /* Draw the edges of the meshes' triangles in black on top of the meshes (wireframe), to make their shapes visible */
 const bool meshesWireframe = true;
-
-/* Shape vertices coordinates with positions, colors, and corrected texCoords */
-float vertices[] = {
-    // positions            // colors            // texCoords
-    -0.5f, -0.5f,  0.5f,    1.0f, 0.0f, 0.0f,    0.0f, 0.0f,  // Bottom-left
-     0.5f, -0.5f,  0.5f,    0.0f, 1.0f, 0.0f,    1.0f, 0.0f,  // Bottom-right
-     0.5f,  0.5f,  0.5f,    0.0f, 0.0f, 1.0f,    1.0f, 1.0f,  // Top-right
-    -0.5f,  0.5f,  0.5f,    1.0f, 1.0f, 0.0f,    0.0f, 1.0f,  // Top-left
-};
-
-/* Indices for vertices order */
-unsigned int indices[] = {
-    0, 1, 2, 
-    2, 3, 0
-};
 
 int main(int argc, char* argv[])
 {
@@ -100,23 +80,8 @@ int main(int argc, char* argv[])
         GLCall(glEnable(GL_BLEND));
         GLCall(glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
 
-        /* Generate VAO, VBO, EBO and bind them */
-        VertexArray va;
-        VertexBuffer vb(vertices, sizeof(vertices));
-        IndexBuffer ib(indices, sizeof(indices));
-
-        VertexBufferLayout layout;
-        layout.Push<float>(3);  // positions
-        layout.Push<float>(3);  // colors
-        layout.Push<float>(2);  // texCoords
-        va.AddBuffer(vb, layout);
-
         /* Load all the meshes from the meshes folder (each mesh has its own VAO, VBO and EBO) */
-        std::vector<std::unique_ptr<Mesh>> meshes;
-        if (!meshesFolder.empty())
-        {
-            meshes = Mesh::LoadFolder(meshesFolder);
-        }
+        std::vector<std::unique_ptr<Mesh>> meshes = Mesh::LoadFolder(meshesFolder);
 
         /* Create texture */
         Texture texture("res/textures/white.png");
@@ -127,9 +92,6 @@ int main(int argc, char* argv[])
         shader.Bind();
 
         /* Unbind all to prevent accidentally modifying them */
-        va.Unbind();
-        vb.Unbind();
-        ib.Unbind();
         shader.Unbind();
 
         /* Enables the Depth Buffer */
@@ -137,7 +99,8 @@ int main(int argc, char* argv[])
 
         /* Create camera */
         Camera camera(width, height);
-        camera.SetOrthographic(nearPlane, farPlane);
+        camera.SetPosition(cameraPosition);
+        camera.SetPerspective(FOVdegree, nearPlane, farPlane);
         camera.EnableInputs(window);
 
         /* Loop until the user closes the window */
@@ -149,55 +112,29 @@ int main(int argc, char* argv[])
             /* Render here */
             GLCall(glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
 
-            /* Initialize uniform color */
-            glm::vec4 color = glm::vec4(1.0, 1.0f, 1.0f, 1.0f);
+            /* The parts are already modeled in their correct positions, so the Model matrix is the identity */
+            glm::mat4 model = glm::mat4(1.0f);
+            glm::mat4 mvp = camera.GetProjectionMatrix() * camera.GetViewMatrix() * model;
 
-             /* Initialize the model Translate, Rotate and Scale matrices */
-            glm::mat4 trans = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, -1.0f));
-            glm::mat4 rot = glm::rotate(glm::mat4(1.0f), 0.0f, glm::vec3(1.0f));
-            glm::mat4 scl = glm::scale(glm::mat4(1.0f), glm::vec3(1.0f));
+            /* u_Color is multiplied by the mesh colors: white keeps them as they are, black fits the wireframe of all the meshes */
+            glm::vec4 color = glm::vec4(1.0f, 1.0f, 1.0f, 1.0f);
+            glm::vec4 wireframeColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
 
-            /* Initialize the MVP matrices */ 
-            glm::mat4 model = trans * rot * scl;
-            glm::mat4 view = camera.GetViewMatrix();
-            glm::mat4 proj = camera.GetProjectionMatrix();
-            glm::mat4 mvp = proj * view * model;
-
-            /* Update shaders paramters and draw to the screen */
             shader.Bind();
-            shader.SetUniform4f("u_Color", color);
-            shader.SetUniformMat4f("u_MVP", mvp);
             shader.SetUniform1i("u_Texture", 0);
+            shader.SetUniformMat4f("u_MVP", mvp);
 
-            if (meshes.empty())
+            for (const std::unique_ptr<Mesh>& mesh : meshes)
             {
-                /* Draw the default shape */
-                va.Bind();
-                ib.Bind();
-                GLCall(glDrawElements(GL_TRIANGLES, ib.GetCount(), GL_UNSIGNED_INT, nullptr));
-            }
-            else
-            {
-                /* Draw all the loaded meshes with the same Model matrix (scaled to fit the view) */
-                glm::mat4 meshesScl = glm::scale(glm::mat4(1.0f), glm::vec3(meshesScale));
-                glm::mat4 meshesModel = trans * rot * meshesScl;
-                shader.SetUniformMat4f("u_MVP", proj * view * meshesModel);
+                /* Draw the mesh with its own colors */
+                shader.SetUniform4f("u_Color", color);
+                mesh->Draw();
 
-                /* The wireframe color (u_Color is multiplied by the mesh colors, so black is the only color that fits all the meshes) */
-                glm::vec4 wireframeColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
-
-                for (const std::unique_ptr<Mesh>& mesh : meshes)
+                /* Draw the wireframe of the mesh on top of it (uses the same u_MVP, so it stays on the mesh) */
+                if (meshesWireframe)
                 {
-                    /* Draw the mesh with its own colors */
-                    shader.SetUniform4f("u_Color", color);
-                    mesh->Draw();
-
-                    /* Draw the wireframe of the mesh on top of it (uses the same u_MVP, so it stays on the mesh) */
-                    if (meshesWireframe)
-                    {
-                        shader.SetUniform4f("u_Color", wireframeColor);
-                        mesh->DrawWireframe();
-                    }
+                    shader.SetUniform4f("u_Color", wireframeColor);
+                    mesh->DrawWireframe();
                 }
             }
 

@@ -31,6 +31,9 @@ class Camera
         int m_Width;
         int m_Height;
 
+        // Perspective Projection parameters
+        float m_FOVdegree = 45.0f;  // Vertical Field Of View angle
+
         // Orthographic Projection parameters
         float m_Left = -1.0f;
         float m_Right = 1.0f;
@@ -48,6 +51,12 @@ class Camera
 
         // Update Projection matrix for Orthographic mode
         void SetOrthographic(float nearPlane, float farPlane);
+
+        // Update Projection matrix for Perspective mode (FOVdegree is the vertical angle, in degrees)
+        void SetPerspective(float FOVdegree, float nearPlane, float farPlane);
+
+        // Place the camera (it keeps looking in the same direction) and update the View matrix
+        void SetPosition(const glm::vec3& position);
 
         // Handle camera inputs
         void EnableInputs(GLFWwindow* window);

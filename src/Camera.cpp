@@ -10,6 +10,24 @@ void Camera::SetOrthographic(float nearPlane, float farPlane)
     m_View = glm::lookAt(m_Position, m_Position + m_Orientation, m_Up);
 }
 
+void Camera::SetPerspective(float FOVdegree, float nearPlane, float farPlane)
+{
+    m_FOVdegree = FOVdegree;
+    m_Near = nearPlane;
+    m_Far = farPlane;
+
+    // Reset Projection and View matrices (glm::perspective expects the angle in radians)
+    float aspectRatio = (float) m_Width / (float) m_Height;
+    m_Projection = glm::perspective(glm::radians(m_FOVdegree), aspectRatio, m_Near, m_Far);
+    m_View = glm::lookAt(m_Position, m_Position + m_Orientation, m_Up);
+}
+
+void Camera::SetPosition(const glm::vec3& position)
+{
+    m_Position = position;
+    m_View = glm::lookAt(m_Position, m_Position + m_Orientation, m_Up);
+}
+
 /////////////////////
 // Input Callbacks //
 /////////////////////
